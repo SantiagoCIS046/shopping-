@@ -1,11 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { requireAuth } from './auth';
+import { findCoupon } from './coupons';
 
 const prisma = new PrismaClient();
 const router = Router();
 
-const PAYMENT_METHODS = new Set(['transfer', 'pse', 'nequi', 'card']);
+// cash_on_delivery: el cliente paga al recibir; no pasa por Wompi y se confirma desde el panel admin.
+const PAYMENT_METHODS = new Set(['transfer', 'pse', 'nequi', 'card', 'cash_on_delivery']);
+
+// Recargo fijo por pago contra entrega (COP). Debe coincidir con COD_SURCHARGE en mobile/src/shop/pricing.ts.
+const COD_SURCHARGE = 5000;
 
 // Impuestos nacionales por país — misma tabla que mobile/src/shop/pricing.ts
 const COUNTRY_TAXES: Record<string, { name: string; rate: number }> = {
@@ -58,7 +63,19 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
     const userId = (req as Request & { userId?: string }).userId;
     const buyer = await prisma.user.findUnique({ where: { id: userId } });
 
-    const { items, paymentMethod, country, customerEmail, phone, shippingAddress, customerDocType, customerDocNumber } = req.body as {
+    const {
+      items,
+      paymentMethod,
+      country,
+      customerEmail,
+      phone,
+      shippingAddress,
+      customerDocType,
+      customerDocNumber,
+      couponCode,
+      companyName,
+      companyNit,
+    } = req.body as {
       items?: ItemInput[];
       paymentMethod?: unknown;
       country?: unknown;
@@ -67,6 +84,9 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
       shippingAddress?: unknown;
       customerDocType?: unknown;
       customerDocNumber?: unknown;
+      couponCode?: unknown;
+      companyName?: unknown;
+      companyNit?: unknown;
     };
 
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
@@ -81,6 +101,13 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
     const docNumber = typeof customerDocNumber === 'string' ? customerDocNumber.replace(/[\s.-]/g, '') : '';
     if (!['CC', 'CE', 'NIT', 'PAS'].includes(docType) || !/^[0-9A-Za-z]{5,20}$/.test(docNumber)) {
       return res.status(400).json({ error: 'Escribe un tipo y número de documento válidos para tu factura' });
+    }
+
+    // Factura a nombre de empresa (opcional): razón social y NIT van juntos
+    const company = typeof companyName === 'string' ? companyName.trim() : '';
+    const nit = typeof companyNit === 'string' ? companyNit.replace(/[\s.]/g, '') : '';
+    if ((company || nit) && (company.length < 3 || !/^\d{5,15}(-\d)?$/.test(nit))) {
+      return res.status(400).json({ error: 'Escribe la razón social y el NIT de la empresa para la factura' });
     }
 
     const email =
@@ -135,9 +162,21 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
       });
     }
 
-    const taxAmount = Math.round(subtotal * tax.rate);
-    const shippingCost = shippingFor(subtotal);
-    const total = subtotal + taxAmount + shippingCost;
+    // Cupón: el descuento sale del subtotal; IVA y envío se calculan sobre lo que queda
+    let coupon: { code: string; discountAmount: number } | null = null;
+    if (couponCode !== undefined && couponCode !== null && couponCode !== '') {
+      const found = findCoupon(couponCode);
+      if (!found) {
+        return res.status(400).json({ error: 'Ese código promocional no es válido' });
+      }
+      coupon = { code: found.code, discountAmount: Math.min(subtotal, found.discountFor(subtotal)) };
+    }
+    const discountAmount = coupon?.discountAmount ?? 0;
+    const base = subtotal - discountAmount;
+    const taxAmount = Math.round(base * tax.rate);
+    const shippingCost = shippingFor(base);
+    const surchargeAmount = paymentMethod === 'cash_on_delivery' ? COD_SURCHARGE : 0;
+    const total = base + taxAmount + shippingCost + surchargeAmount;
 
     try {
       const order = await prisma.$transaction(async (tx) => {
@@ -165,6 +204,11 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
             shippingAddress:
               shippingAddress && typeof shippingAddress === 'object' ? shippingAddress : undefined,
             subtotal,
+            couponCode: coupon?.code ?? null,
+            discountAmount,
+            surchargeAmount,
+            companyName: company || null,
+            companyNit: nit || null,
             shippingCost,
             taxName: `${tax.name} (${Math.round(tax.rate * 100)}%)`,
             taxAmount,
@@ -196,9 +240,12 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
         id: order.id,
         orderNumber: order.orderNumber,
         subtotal,
+        discountAmount,
+        couponCode: coupon?.code ?? null,
         taxName: order.taxName,
         taxAmount,
         shipping: shippingCost,
+        surcharge: surchargeAmount,
         total: order.total,
         status: order.status,
       });

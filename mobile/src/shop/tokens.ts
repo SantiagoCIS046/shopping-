@@ -3,11 +3,11 @@ import { colors as base } from '../theme';
 // Tokens de la tienda, alineados con la paleta de src/theme.ts.
 export const colors = {
   bg: base.bg,
-  bgElevated: '#0E1628',
-  bgCard: '#0E1628',
-  accent: base.accent, // #9ECEFF: precios y detalles
-  accentButton: base.accentStrong, // #2F6BEB: botones principales
-  info: base.info, // #6D9DF3
+  bgElevated: '#243B62',
+  bgCard: '#243B62',
+  accent: base.accent, // azul claro: precios y detalles
+  accentButton: base.accentStrong, // azul: botones principales
+  info: base.info,
   accentSoft: 'rgba(158, 206, 255, 0.14)',
   accentBorder: 'rgba(158, 206, 255, 0.45)',
   textPrimary: base.text,

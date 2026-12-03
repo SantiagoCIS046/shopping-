@@ -46,6 +46,9 @@ router.post('/wompi/link/:orderNumber', requireAuth, async (req: Request, res: R
     if (!order || order.userId !== userId) {
       return res.status(404).json({ error: 'Pedido no encontrado' });
     }
+    if (order.paymentMethod === 'cash_on_delivery') {
+      return res.status(409).json({ error: 'Este pedido se paga al recibir, no con la pasarela' });
+    }
     if (order.status !== 'pendiente_pago') {
       return res.status(409).json({ error: 'Este pedido ya no está pendiente de pago' });
     }

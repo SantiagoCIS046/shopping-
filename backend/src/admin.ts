@@ -4,6 +4,7 @@ import { requireAuth } from './auth';
 import { isAdminEmail } from './adminAccess';
 import { sweepExpiredOrders } from './reservations';
 import { sendMail } from './mailer';
+import { settleOrder } from './settlement';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -20,6 +21,25 @@ async function requireAdmin(req: Request, res: Response, next: NextFunction) {
 }
 
 router.use(requireAuth, requireAdmin);
+
+/**
+ * POST /admin/orders/:orderNumber/confirm-cod — confirma el cobro de un pedido
+ * contra entrega: descuenta el stock y emite la factura (mismo flujo que un pago aprobado).
+ */
+router.post('/orders/:orderNumber/confirm-cod', async (req: Request, res: Response) => {
+  try {
+    const order = await prisma.order.findUnique({ where: { orderNumber: req.params.orderNumber } });
+    if (!order) return res.status(404).json({ error: 'Pedido no encontrado' });
+    if (order.paymentMethod !== 'cash_on_delivery') {
+      return res.status(409).json({ error: 'Este pedido no es contra entrega' });
+    }
+    const outcome = await settleOrder(order.orderNumber, true, `cod-${Date.now()}`, Math.round(order.total * 100));
+    return res.status(outcome.httpStatus).json(outcome.body);
+  } catch (err) {
+    console.error('[admin:confirm-cod]', err);
+    return res.status(500).json({ error: 'Error interno del servidor' });
+  }
+});
 
 /**
  * GET /admin/orders?status=pagado — pedidos de toda la tienda,

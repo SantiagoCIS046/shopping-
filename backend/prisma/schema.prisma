@@ -72,6 +72,11 @@ model Order {
   phone             String?
   shippingAddress   Json?
   subtotal          Int         @default(0)
+  couponCode        String? // código promocional aplicado (MODA15, BIENVENIDO…)
+  discountAmount    Int         @default(0) // descuento en pesos, ya restado del subtotal
+  surchargeAmount  Int         @default(0) // recargo por pago contra entrega (en pesos)
+  companyName       String? // razón social, si la factura es a nombre de empresa
+  companyNit        String? // NIT de la empresa para la factura DIAN
   shippingCost      Int         @default(0)
   taxName           String      @default("IVA (19%)")
   taxAmount         Int         @default(0)

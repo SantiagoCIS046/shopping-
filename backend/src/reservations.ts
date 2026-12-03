@@ -13,7 +13,8 @@ export async function sweepExpiredOrders(): Promise<number> {
   const cutoff = new Date(Date.now() - RESERVATION_MINUTES * 60 * 1000);
 
   const expired = await prisma.order.findMany({
-    where: { status: 'pendiente_pago', createdAt: { lt: cutoff } },
+    // Los pedidos contra entrega no esperan un pago en línea: no caducan por tiempo
+    where: { status: 'pendiente_pago', paymentMethod: { not: 'cash_on_delivery' }, createdAt: { lt: cutoff } },
     include: { items: true },
     take: 50,
   });

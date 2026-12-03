@@ -94,14 +94,20 @@ function buildPayload(order: InvoiceOrder) {
   const address = (order.shippingAddress ?? {}) as { address?: string; neighborhood?: string; city?: string };
   const docType = order.customerDocType ?? '';
   const name = order.user?.name ?? 'Cliente';
-  const isCompany = docType === 'NIT';
+  // Si el cliente pidió factura a nombre de empresa, el comprador es la empresa (NIT)
+  const companyNit = order.companyNit ?? null;
+  const isCompany = companyNit !== null || docType === 'NIT';
+
+  // El descuento del cupón se reparte como porcentaje en cada línea, así la factura suma el mismo descuento
+  const discountRate =
+    order.discountAmount > 0 && order.subtotal > 0 ? ((order.discountAmount / order.subtotal) * 100).toFixed(4) : '0';
 
   const items = order.items.map((i) => ({
     code_reference: i.productId,
     name: i.name ?? i.productId,
     quantity: String(i.quantity),
     price: String(i.unitPrice), // precio sin impuesto
-    discount_rate: '0',
+    discount_rate: discountRate,
     unit_measure_code: '94',
     standard_code: '999',
     taxes: [{ code: '01', rate: '19.00' }], // IVA 19% (Colombia)
@@ -116,6 +122,19 @@ function buildPayload(order: InvoiceOrder) {
       unit_measure_code: '94',
       standard_code: '999',
       taxes: [], // verificar en sandbox si el envío lleva IVA
+    });
+  }
+
+  if (order.surchargeAmount > 0) {
+    items.push({
+      code_reference: 'RECARGO-COD',
+      name: 'Recargo pago contra entrega',
+      quantity: '1',
+      price: String(order.surchargeAmount),
+      discount_rate: '0',
+      unit_measure_code: '94',
+      standard_code: '999',
+      taxes: [],
     });
   }
 
@@ -135,10 +154,10 @@ function buildPayload(order: InvoiceOrder) {
       },
     ],
     customer: {
-      identification_document_code: DOC_CODE[docType],
-      identification: order.customerDocNumber,
+      identification_document_code: companyNit ? DOC_CODE.NIT : DOC_CODE[docType],
+      identification: companyNit ?? order.customerDocNumber,
       legal_organization_code: isCompany ? '1' : '2',
-      ...(isCompany ? { company: name } : { names: name }),
+      ...(isCompany ? { company: order.companyName ?? name } : { names: name }),
       tribute_code: 'ZZ',
       responsibilities: ['R-99-PN'],
       email: order.customerEmail ?? order.user?.email ?? undefined,

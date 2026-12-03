@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import path from 'path';
 import express from 'express';
 import cors from 'cors';
@@ -31,6 +31,10 @@ app.use(
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+app.get(['/favicon.ico', '/favicon.png'], (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'uploads', 'favicon.png'));
 });
 
 // Autenticación: register, login, me, forgot-password, reset-password

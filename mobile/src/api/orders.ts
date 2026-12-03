@@ -18,6 +18,8 @@ export type CreatedOrder = {
   id: string;
   orderNumber: string;
   subtotal: number;
+  couponCode: string | null;
+  discountAmount: number;
   taxName: string;
   taxAmount: number;
   shipping: number;
@@ -30,11 +32,25 @@ export type OrderHistoryItem = {
   orderNumber: string;
   status: string;
   paymentMethod: string;
+  paymentReference: string | null;
+  carrier: string | null;
+  trackingNumber: string | null;
+  customerEmail: string | null;
+  phone: string | null;
+  shippingAddress: ShippingAddress | null;
+  subtotal: number;
+  couponCode: string | null;
+  discountAmount: number;
+  shippingCost: number;
+  taxName: string;
+  taxAmount: number;
   total: number;
+  invoiceNumber: string | null;
+  invoiceStatus: string | null;
   createdAt: string;
   items: Array<{
     id: string;
-    productId: string; // sku
+    productId: string; // sku: "slug--talla"
     name: string | null; // snapshot del nombre
     size: string;
     quantity: number;
@@ -52,6 +68,11 @@ export function createOrder(input: {
   shippingAddress: ShippingAddress;
   customerDocType: DocType;
   customerDocNumber: string;
+  /** Código promocional (MODA15, BIENVENIDO…). El servidor valida y calcula el descuento. */
+  couponCode?: string;
+  /** Factura a nombre de empresa (opcional): razón social y NIT. */
+  companyName?: string;
+  companyNit?: string;
 }) {
   return api<CreatedOrder>('/orders', {
     method: 'POST',

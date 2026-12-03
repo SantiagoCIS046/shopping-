@@ -41,6 +41,7 @@ export function MainTabs() {
         <TopNav
           {...props}
           fontsLoaded={fontsLoaded}
+          onOpenOrders={() => navigation.navigate('Orders')}
           searchOpen={searchOpen}
           setSearchOpen={setSearchOpen}
           searchQuery={searchQuery}
@@ -76,6 +77,7 @@ export function MainTabs() {
 
 type TopNavProps = BottomTabBarProps & {
   fontsLoaded: boolean;
+  onOpenOrders: () => void;
   searchOpen: boolean;
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>;
   searchQuery: string;
@@ -87,6 +89,7 @@ function TopNav({
   state,
   navigation,
   fontsLoaded,
+  onOpenOrders,
   searchOpen,
   setSearchOpen,
   searchQuery,
@@ -96,8 +99,11 @@ function TopNav({
   const { count } = useCart();
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const { bubble, setBubble, segment, setSegment, category, setCategory, meta } = useShopNav();
-  const bubbles = buildBubbles(meta);
+  // Solo una sección del menú desplegada a la vez
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const toggleSection = (id: string) => setOpenSection((v) => (v === id ? null : id));
+  const { bubble, setBubble, segment, setSegment, category, setCategory, meta, availableBubbles } = useShopNav();
+  const bubbles = buildBubbles(meta, availableBubbles);
   const segments = buildSegments(meta);
 
   // Progreso de la búsqueda: 0 = logo y botones, 1 = cuadro de búsqueda desplegado
@@ -257,7 +263,7 @@ function TopNav({
             <View style={styles.menuHeader}>
               <Text style={styles.menuHeaderTitle}>Navegación</Text>
               <Pressable onPress={() => setMenuOpen(false)} hitSlop={6}>
-                <Ionicons name="close-outline" size={20} color={colors.textSecondary} />
+                <Ionicons name="close-outline" size={20} color={'#4A5A75'} />
               </Pressable>
             </View>
             <View style={styles.menuDivider} />
@@ -269,31 +275,12 @@ function TopNav({
               onPress={() => go('Tienda')}
             />
             <MenuItem
-              icon="search-outline"
-              label="Buscar prendas"
-              onPress={() => {
-                setMenuOpen(false);
-                go('Tienda');
-                setSearchOpen(true);
-              }}
-            />
-            <MenuItem
-              icon="bag-outline"
-              label="Mi Carrito"
-              badge={count > 0 ? String(count) : undefined}
-              active={activeName === 'Carrito'}
-              onPress={() => go('Carrito')}
-            />
-            <MenuItem
               icon="receipt-outline"
               label="Mis Pedidos"
-              onPress={() => go('Perfil')}
-            />
-            <MenuItem
-              icon="person-outline"
-              label="Mi Perfil"
-              active={activeName === 'Perfil'}
-              onPress={() => go('Perfil')}
+              onPress={() => {
+                setMenuOpen(false);
+                onOpenOrders();
+              }}
             />
             {VISTA_ENABLED ? (
               <MenuItem
@@ -305,58 +292,74 @@ function TopNav({
             ) : null}
 
             <View style={styles.menuDivider} />
-            <Text style={styles.menuHeaderTitle}>Categorías</Text>
-            <MenuItem
-              icon="grid-outline"
-              label="Todas las categorías"
-              active={activeName === 'Tienda' && category === ''}
-              onPress={() => {
-                setCategory('');
-                go('Tienda');
-              }}
-            />
-            {(meta?.prendas ?? []).map((c) => (
+            <MenuSection
+              icon="shirt-outline"
+              title="Categorías de prendas"
+              open={openSection === 'categorias'}
+              onToggle={() => toggleSection('categorias')}
+            >
               <MenuItem
-                key={c.slug}
-                icon="shirt-outline"
-                label={c.name}
-                active={activeName === 'Tienda' && category === c.slug}
+                icon="grid-outline"
+                label="Todas las categorías"
+                active={activeName === 'Tienda' && category === ''}
                 onPress={() => {
-                  setCategory(c.slug);
+                  setCategory('');
                   go('Tienda');
                 }}
               />
-            ))}
+              {(meta?.prendas ?? []).map((c) => (
+                <MenuItem
+                  key={c.slug}
+                  icon="shirt-outline"
+                  label={c.name}
+                  active={activeName === 'Tienda' && category === c.slug}
+                  onPress={() => {
+                    setCategory(c.slug);
+                    go('Tienda');
+                  }}
+                />
+              ))}
+            </MenuSection>
 
-            <View style={styles.menuDivider} />
-            <Text style={styles.menuHeaderTitle}>Colecciones</Text>
-            {bubbles.map((b) => (
-              <MenuItem
-                key={b.id}
-                icon={b.icon}
-                label={b.label}
-                active={activeName === 'Tienda' && bubble === b.id}
-                onPress={() => {
-                  setBubble(b.id);
-                  go('Tienda');
-                }}
-              />
-            ))}
+            <MenuSection
+              icon="layers-outline"
+              title="Colecciones"
+              open={openSection === 'colecciones'}
+              onToggle={() => toggleSection('colecciones')}
+            >
+              {bubbles.map((b) => (
+                <MenuItem
+                  key={b.id}
+                  icon={b.icon}
+                  label={b.label}
+                  active={activeName === 'Tienda' && bubble === b.id}
+                  onPress={() => {
+                    setBubble(b.id);
+                    go('Tienda');
+                  }}
+                />
+              ))}
+            </MenuSection>
 
-            <View style={styles.menuDivider} />
-            <Text style={styles.menuHeaderTitle}>Segmento</Text>
-            {segments.map((s) => (
-              <MenuItem
-                key={s.id}
-                icon="people-outline"
-                label={s.label}
-                active={activeName === 'Tienda' && segment === s.id}
-                onPress={() => {
-                  setSegment(s.id);
-                  go('Tienda');
-                }}
-              />
-            ))}
+            <MenuSection
+              icon="people-outline"
+              title="Segmentos"
+              open={openSection === 'segmentos'}
+              onToggle={() => toggleSection('segmentos')}
+            >
+              {segments.map((s) => (
+                <MenuItem
+                  key={s.id}
+                  icon="people-outline"
+                  label={s.label}
+                  active={activeName === 'Tienda' && segment === s.id}
+                  onPress={() => {
+                    setSegment(s.id);
+                    go('Tienda');
+                  }}
+                />
+              ))}
+            </MenuSection>
           </ScrollView>
         </>
       ) : null}
@@ -385,7 +388,7 @@ function MenuItem({
       onPress={onPress}
       style={[styles.menuRow, active && styles.menuRowActive]}
     >
-      <Ionicons name={icon} size={18} color={active ? colors.accent : colors.textSecondary} />
+      <Ionicons name={icon} size={18} color={active ? '#2F6BEB' : '#4A5A75'} />
       <Text style={[styles.menuText, active && styles.menuTextActive]}>{label}</Text>
       {badge ? (
         <View style={styles.menuBadge}>
@@ -396,7 +399,40 @@ function MenuItem({
   );
 }
 
+/** Sección desplegable del menú: etiqueta que al tocarla muestra su listado. */
+function MenuSection({
+  icon,
+  title,
+  open,
+  onToggle,
+  children,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={title}
+        onPress={onToggle}
+        style={styles.menuRow}
+      >
+        <Ionicons name={icon} size={18} color={open ? '#2F6BEB' : '#4A5A75'} />
+        <Text style={[styles.menuText, open && styles.menuTextActive]}>{title}</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={'#7A88A3'} />
+      </Pressable>
+      {open ? <View style={styles.menuSectionBody}>{children}</View> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  menuSectionBody: { paddingLeft: spacing.md },
   wrap: {
     backgroundColor: colors.bgElevated,
     borderBottomWidth: 1,
@@ -545,9 +581,9 @@ const styles = StyleSheet.create({
     zIndex: 50,
     padding: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: '#121826',
+    backgroundColor: '#F7F9FC',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: 'rgba(26, 43, 76, 0.12)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
@@ -562,7 +598,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   menuHeaderTitle: {
-    color: colors.textSecondary,
+    color: '#1A2B4C',
     fontSize: 12,
     fontWeight: '700',
     textTransform: 'uppercase',
@@ -570,7 +606,7 @@ const styles = StyleSheet.create({
   },
   menuDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(26, 43, 76, 0.12)',
     marginVertical: 4,
   },
   menuRow: {
@@ -582,16 +618,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   menuRowActive: {
-    backgroundColor: colors.accentSoft,
+    backgroundColor: 'rgba(47, 107, 235, 0.12)',
   },
   menuText: {
-    color: colors.textSecondary,
+    color: '#4A5A75',
     fontFamily: fonts.body,
     fontSize: 14,
     flex: 1,
   },
   menuTextActive: {
-    color: colors.textPrimary,
+    color: '#1A2B4C',
     fontFamily: fonts.bodyBold,
     fontWeight: '700',
   },

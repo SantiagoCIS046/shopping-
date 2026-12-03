@@ -9,6 +9,7 @@ import { MainTabs } from './MainTabs';
 import { ProductScreen } from '../screens/ProductScreen';
 import { CheckoutScreen } from '../screens/CheckoutScreen';
 import { LegalScreen } from '../screens/LegalScreen';
+import { OrdersScreen } from '../screens/OrdersScreen';
 import { colors } from '../theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -43,16 +44,27 @@ export function RootNavigator() {
       </Stack.Screen>
 
       <Stack.Screen name="Checkout">
-        {({ navigation }) => (
+        {({ navigation, route }) => (
           <CheckoutScreen
             onBack={() => navigation.goBack()}
             onDone={() => navigation.popToTop()}
+            couponCode={route.params?.couponCode}
           />
         )}
       </Stack.Screen>
 
       <Stack.Screen name="Legal">
         {({ navigation }) => <LegalScreen onBack={() => navigation.goBack()} />}
+      </Stack.Screen>
+
+      <Stack.Screen name="Orders" options={{ animation: 'slide_from_right' }}>
+        {({ navigation }) => (
+          <OrdersScreen
+            onBack={() => navigation.goBack()}
+            onOpenCart={() => navigation.navigate('Main', { screen: 'Carrito' })}
+            onOpenShop={() => navigation.navigate('Main', { screen: 'Tienda' })}
+          />
+        )}
       </Stack.Screen>
     </Stack.Navigator>
   );

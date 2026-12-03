@@ -1,17 +1,25 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Alert,
   Animated,
+  Dimensions,
   Easing,
   FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  type ScrollViewInstance,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/types';
+import { QuickViewSheet } from '../components/QuickViewSheet';
+import { StoreFooter } from '../components/StoreFooter';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
@@ -21,6 +29,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { AuthBackdrop } from '../components/AuthBackdrop';
 import { ProductCard } from '../components/ProductCard';
+import { ProductImage } from '../components/ProductImage';
 import { GlassCard } from '../components/GlassCard';
 import { useCart } from '../context/CartContext';
 import type { Product } from '../data/products';
@@ -36,6 +45,24 @@ type Props = {
   searchQuery?: string;
   onClearSearch?: () => void;
 };
+
+type GridRow = { key: string; items: CatalogProduct[]; header?: string; count?: number };
+
+// Secciones del catálogo general: ropa, calzado y accesorios, y perfumes
+const PRODUCT_SECTIONS = [
+  { id: 'ropa', title: 'Ropa' },
+  { id: 'calzado', title: 'Calzado y accesorios' },
+  { id: 'perfumes', title: 'Perfumes' },
+];
+const SECTION_BY_CATEGORY: Record<string, string> = {
+  lociones: 'perfumes',
+  zapatos: 'calzado',
+  gafas: 'calzado',
+  relojes: 'calzado',
+};
+function sectionOf(category: string): string {
+  return SECTION_BY_CATEGORY[category] ?? 'ropa';
+}
 
 const PRICE_RANGES: Array<{ id: string; label: string; min?: number; max?: number }> = [
   { id: 'p1', label: 'Menos de $50 mil', max: 49999 },
@@ -59,6 +86,9 @@ const SORTS: Array<{ id: NonNullable<CatalogFilters['sort']>; label: string }> =
  */
 export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props) {
   const { add } = useCart();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [quickProduct, setQuickProduct] = useState<CatalogProduct | null>(null);
+  const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
   const [fontsLoaded] = useFonts({
     PlayfairDisplay_600SemiBold,
     DMSans_400Regular,
@@ -67,7 +97,7 @@ export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props)
   });
 
   // Colección y segmento vienen del encabezado superior (estado compartido)
-  const { bubble, setBubble, segment, setSegment, category, setCategory, meta } = useShopNav();
+  const { bubble, setBubble, segment, setSegment, category, setCategory, meta, availableBubbles } = useShopNav();
   const [products, setProducts] = useState<CatalogProduct[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +112,17 @@ export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props)
   useEffect(() => {
     setSize('');
   }, [bubble, segment]);
+  // Anuncios del carrusel: una prenda real de cada tipo (sin precios)
+  const [adProducts, setAdProducts] = useState<CatalogProduct[]>([]);
+  useEffect(() => {
+    fetchProducts({})
+      .then((d) => setAdProducts(d.products))
+      .catch(() => setAdProducts([]));
+  }, []);
+  const adCategories = (meta?.prendas ?? []).flatMap((c) => {
+    const photo = adProducts.find((p) => p.category === c.slug && p.image);
+    return photo ? [{ slug: c.slug, name: c.name, photo }] : [];
+  });
   const changeBubble = (id: string) => setBubble(id);
   const changeSegment = (id: string) => setSegment(id);
   // Las categorías se eligen desde el menú superior (estado compartido)
@@ -157,19 +198,41 @@ export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props)
     image: p.image,
   });
 
-  const addToCart = (p: CatalogProduct) => {
+  // Sin talla explícita (botón +) usa la primera con stock; la vista rápida pasa la elegida.
+  const addToCart = (p: CatalogProduct, sizeChoice?: string) => {
     const card = toCardProduct(p);
-    // Talla por defecto: la primera con stock
-    const withStock = p.sizes.find((s) => s.available > 0);
-    if (!withStock) {
+    const chosen = sizeChoice
+      ? p.sizes.find((s) => s.size === sizeChoice && s.available > 0)
+      : p.sizes.find((s) => s.available > 0);
+    if (!chosen) {
       Alert.alert('Agotado', `${card.name} no tiene tallas disponibles.`);
       return;
     }
-    add({ productId: card.id, name: card.name, price: withStock.price, size: withStock.size });
+    add({ productId: card.id, name: card.name, price: chosen.price, size: chosen.size });
     setAddedName(card.name);
+    setQuickProduct(null);
   };
 
-  const bubbles = buildBubbles(meta);
+  const toggleFavorite = (p: Product) => {
+    setFavorites((prev) => {
+      const next = new Set(prev);
+      if (next.has(p.id)) next.delete(p.id);
+      else next.add(p.id);
+      return next;
+    });
+  };
+
+  const bubbles = buildBubbles(meta, availableBubbles);
+
+  // Carrusel de categorías: "Colección completa" + las prendas que maneja el local.
+  const carouselItems = useMemo<CategoryBanner[]>(
+    () => [
+      { slug: '', name: 'Colección completa', photo: null },
+      ...adCategories.map((c) => ({ slug: c.slug, name: c.name, photo: c.photo })),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [adCategories.length, meta],
+  );
 
 
   const filteredProducts = React.useMemo(() => {
@@ -184,6 +247,46 @@ export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props)
       return matchName || matchCat || matchRef || matchTags;
     });
   }, [products, searchQuery]);
+
+  // Filas del grid: con secciones por tipo cuando no hay categoría elegida ni búsqueda
+  const gridRows = React.useMemo<GridRow[]>(() => {
+    const list = filteredProducts ?? [];
+    const pairs = (items: CatalogProduct[], prefix: string): GridRow[] => {
+      const out: GridRow[] = [];
+      for (let i = 0; i < items.length; i += 2) {
+        out.push({ key: `${prefix}-${items[i].id}`, items: items.slice(i, i + 2) });
+      }
+      return out;
+    };
+    const sectioned = !category && !(searchQuery && searchQuery.trim());
+    if (!sectioned) return pairs(list, 'all');
+    return PRODUCT_SECTIONS.flatMap((section): GridRow[] => {
+      const items = list.filter((p) => sectionOf(p.category) === section.id);
+      if (items.length === 0) return [];
+      return [
+        { key: `h-${section.id}`, items: [], header: section.title, count: items.length },
+        ...pairs(items, section.id),
+      ];
+    });
+  }, [filteredProducts, category, searchQuery]);
+
+  const renderCard = (item: CatalogProduct) => {
+    const card = toCardProduct(item);
+    const sale = item.discountPrice != null && item.discountPrice < item.price;
+    const off = sale ? Math.round((1 - item.discountPrice! / item.price) * 100) : 0;
+    return (
+      <ProductCard
+        key={item.id}
+        product={card}
+        compareAt={sale ? item.price : null}
+        badge={sale ? `-${off}%` : item.isNew ? 'Nuevo' : null}
+        favorite={favorites.has(card.id)}
+        onToggleFavorite={toggleFavorite}
+        onOpen={() => setQuickProduct(item)}
+        onAddToCart={() => addToCart(item)}
+      />
+    );
+  };
 
   if (!fontsLoaded) {
     return <View style={styles.root} />;
@@ -208,29 +311,25 @@ export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props)
         <View style={styles.gridZone}>
 
           {/* Grid de productos: scroll propio, nunca toca los botones de categoría */}
-          {loading ? (
+          {/* Solo la primera carga muestra el spinner; los cambios de filtro actualizan la lista sin desmontarla */}
+          {loading && products === null ? (
             <ActivityIndicator color={colors.accent} style={styles.loader} />
           ) : error ? (
             <Text style={styles.error}>{error}</Text>
           ) : (
             <FlatList
-              data={filteredProducts ?? []}
-              keyExtractor={(p) => p.id}
-              numColumns={2}
+              data={gridRows}
+              keyExtractor={(r) => r.key}
               style={styles.gridFlex}
-              columnWrapperStyle={styles.gridRow}
               contentContainerStyle={styles.grid}
               showsVerticalScrollIndicator={false}
               ListHeaderComponent={
                 <View>
-                  <ShopHero
-                    onShop={() => {
-                      changeBubble('lo-nuevo');
-                      changeSegment('todo');
-                      selectCategory('');
-                    }}
+                  <CategoryCarousel
+                    items={carouselItems}
+                    activeSlug={category}
+                    onSelect={(slug) => selectCategory(slug)}
                   />
-                  <BenefitsMarquee />
                   <View style={styles.sectionHead}>
                     <Text style={styles.sectionTitle}>
                       {searchQuery && searchQuery.trim()
@@ -257,109 +356,290 @@ export function ShopScreen({ onOpenProduct, searchQuery, onClearSearch }: Props)
                   ) : null}
                 </View>
               }
+              ListFooterComponent={<StoreFooter onOpenLegal={() => navigation.navigate('Legal')} />}
               renderItem={({ item }) => {
-                const card = toCardProduct(item);
+                if (item.header) {
+                  return (
+                    <View style={styles.subHead}>
+                      <Text style={styles.subHeadTitle}>{item.header.toUpperCase()}</Text>
+                      <Text style={styles.sectionCount}>
+                        {item.count} {item.count === 1 ? 'prenda' : 'prendas'}
+                      </Text>
+                    </View>
+                  );
+                }
                 return (
-                  <ProductCard
-                    product={card}
-                    onOpen={() => onOpenProduct(card)}
-                    onAddToCart={() => addToCart(item)}
-                  />
+                  <View style={styles.pairRow}>
+                    {item.items.map((p) => renderCard(p))}
+                    {item.items.length === 1 ? <View style={styles.gridSpacer} /> : null}
+                  </View>
                 );
               }}
             />
           )}
 
-          {/* Franja bajo el menú: tallas de la categoría elegida, luego precio y orden */}
-          <View style={styles.categoryBar} pointerEvents="box-none">
-            <View style={styles.categoryTint} />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.stripScroll}
-              contentContainerStyle={styles.stripRow}
-              nestedScrollEnabled
-            >
-              {category && sizeOptions.length > 0
-                ? sizeOptions.map((option) => {
-                    const active = size === option.size;
-                    return (
-                      <Pressable
-                        key={option.size}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Talla ${option.size}${option.inStock ? '' : ', agotada'}`}
-                        accessibilityState={{ selected: active }}
-                        onPress={() => setSize(active ? '' : option.size)}
-                        style={[styles.panelChip, active && styles.panelChipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.panelChipText,
-                            active && styles.panelChipTextActive,
-                            !option.inStock && styles.sizeChipSoldOut,
-                          ]}
-                        >
-                          {option.size}
-                        </Text>
-                      </Pressable>
-                    );
-                  })
-                : null}
-              {category && sizeOptions.length > 0 ? <View style={styles.stripDivider} /> : null}
-              {PRICE_RANGES.map((r) => (
-                <Pressable
-                  key={r.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: priceRange === r.id }}
-                  onPress={() => setPriceRange(priceRange === r.id ? '' : r.id)}
-                  style={[styles.panelChip, priceRange === r.id && styles.panelChipActive]}
-                >
-                  <Text style={[styles.panelChipText, priceRange === r.id && styles.panelChipTextActive]}>
-                    {r.label}
-                  </Text>
-                </Pressable>
-              ))}
-              <View style={styles.stripDivider} />
-              {SORTS.map((s) => (
-                <Pressable
-                  key={s.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: sort === s.id }}
-                  onPress={() => setSort(s.id)}
-                  style={[styles.panelChip, sort === s.id && styles.panelChipActive]}
-                >
-                  <Text style={[styles.panelChipText, sort === s.id && styles.panelChipTextActive]}>{s.label}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
         </View>
       </SafeAreaView>
+
+      <QuickViewSheet
+        product={quickProduct}
+        onClose={() => setQuickProduct(null)}
+        onAddToCart={(p, size) => addToCart(p, size)}
+        onOpenFullProduct={(p) => {
+          setQuickProduct(null);
+          onOpenProduct(toCardProduct(p));
+        }}
+      />
     </View>
   );
 }
 
-/** Portada: foto a sentido completo con degradado, título editorial y botón principal. */
-function ShopHero({ onShop }: { onShop: () => void }) {
+type CategoryBanner = { slug: string; name: string; photo: CatalogProduct | null };
+
+function toBannerProduct(p: CatalogProduct): Product {
+  return {
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    price: p.discountPrice ?? p.price,
+    sizes: [],
+    image: p.image,
+  };
+}
+
+const BANNER_W = Math.round(Dimensions.get('window').width * 0.78);
+const BANNER_GAP = spacing.md;
+
+/**
+ * Carrusel horizontal de categorías con scroll-snap. Al deslizar o tocar un
+ * anuncio cambia la categoría y el catálogo se filtra; las píldoras muestran
+ * la posición actual.
+ */
+function CategoryCarousel({
+  items,
+  activeSlug,
+  onSelect,
+}: {
+  items: CategoryBanner[];
+  activeSlug: string;
+  onSelect: (slug: string) => void;
+}) {
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const activeIndex = Math.max(0, items.findIndex((i) => i.slug === activeSlug));
+  // Banner que se ve en el carrusel. Deslizar solo lo mueve: el catálogo cambia al tocar "Explorar" o un punto.
+  const [shown, setShown] = useState(activeIndex);
+  const snap = BANNER_W + BANNER_GAP;
+
+  const indexFromOffset = (x: number) => Math.round(x / snap);
+
+  // Si la categoría cambia desde el menú superior, el carrusel se mueve a ese banner
+  useEffect(() => {
+    setShown(activeIndex);
+    scrollRef.current?.scrollTo({ x: activeIndex * snap, animated: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex]);
+
+  const pick = (index: number) => {
+    const item = items[index];
+    if (!item) return;
+    setShown(index);
+    scrollRef.current?.scrollTo({ x: index * snap, animated: true });
+    onSelect(item.slug);
+  };
+
   return (
-    <View style={styles.hero}>
-      <Image source={INTRO_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" />
-      <LinearGradient
-        colors={['rgba(5, 10, 22, 0)', 'rgba(5, 10, 22, 0.55)', colors.bg]}
-        locations={[0, 0.55, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={styles.heroCopy}>
-        <Text style={styles.heroTitle}>VISTE DISTINTO</Text>
-        <Text style={styles.heroText}>Básicos premium y piezas de temporada, pensados para Colombia.</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Ver la colección"
-          onPress={onShop}
-          style={({ pressed }) => [styles.heroButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.heroButtonText}>Ver la colección</Text>
-        </Pressable>
+    <View style={styles.carouselWrap}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={snap}
+        decelerationRate="fast"
+        contentContainerStyle={styles.carouselRow}
+        onMomentumScrollEnd={(e) => {
+          setShown(Math.min(items.length - 1, Math.max(0, indexFromOffset(e.nativeEvent.contentOffset.x))));
+        }}
+      >
+        {items.map((item, index) => (
+          <Pressable
+            key={item.slug || 'all'}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.name}. Explorar`}
+            onPress={() => pick(index)}
+            style={({ pressed }) => [styles.banner, pressed && styles.pressed, index === shown && styles.bannerActive]}
+          >
+            {item.photo ? (
+              <ProductImage
+                product={toBannerProduct(item.photo)}
+                style={StyleSheet.absoluteFill}
+                iconSize={48}
+                contentFit="cover"
+              />
+            ) : (
+              <Image source={INTRO_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" />
+            )}
+            <LinearGradient
+              colors={['rgba(5, 10, 22, 0)', 'rgba(5, 10, 22, 0.62)', 'rgba(5, 10, 22, 0.94)']}
+              locations={[0.15, 0.48, 0.85]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.bannerCopy}>
+              <Text style={styles.bannerKicker}>{item.slug ? 'Categoría' : 'Campaña'}</Text>
+              <Text style={styles.bannerTitle} numberOfLines={2}>
+                {item.name.toUpperCase()}
+              </Text>
+              <Text style={styles.bannerText} numberOfLines={1}>
+                {item.slug ? `Piezas de ${item.name.toLowerCase()} para cada día` : 'Todo el catálogo en un solo lugar'}
+              </Text>
+              <View style={styles.bannerButton}>
+                <Text style={styles.bannerButtonText}>Explorar</Text>
+              </View>
+            </View>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      <View style={styles.bannerDots}>
+        {items.map((item, index) => (
+          <Pressable
+            key={item.slug || 'all'}
+            accessibilityRole="button"
+            accessibilityLabel={`Ir a ${item.name}`}
+            onPress={() => pick(index)}
+            hitSlop={6}
+            style={[styles.bannerDot, index === shown && styles.bannerDotActive]}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Carrusel de publicidad: el local y un anuncio por cada tipo de prenda
+ * (camisetas, polos, oversize…), sin precios. Se desliza a izquierda y derecha,
+ * avanza solo cada pocos segundos (se pausa mientras el usuario lo toca),
+ * hace zoom según qué tan centrado está el anuncio, y los puntos abajo
+ * indican en cuál estás.
+ */
+type AdCategory = { slug: string; name: string; photo: CatalogProduct };
+
+const AUTOPLAY_MS = 5000;
+
+function ShopHero({
+  onShop,
+  categories,
+  onSelectCategory,
+}: {
+  onShop: () => void;
+  categories: AdCategory[];
+  onSelectCategory: (slug: string) => void;
+}) {
+  const { width } = useWindowDimensions();
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const index = useRef(0);
+  const paused = useRef(false);
+
+  const slides = [
+    {
+      id: 'local',
+      media: <Image source={INTRO_IMAGE} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" />,
+      eyebrow: 'NUEVA TEMPORADA',
+      title: 'VISTE DISTINTO',
+      text: 'Básicos premium y piezas de temporada, pensados para Colombia.',
+      cta: 'Ver la colección',
+      onPress: onShop,
+    },
+    ...categories.map((c) => {
+      const card: Product = {
+        id: c.photo.id,
+        name: c.photo.name,
+        category: c.photo.category,
+        price: c.photo.price,
+        sizes: [],
+        image: c.photo.image,
+      };
+      return {
+        id: c.slug,
+        media: (
+          <ProductImage product={card} style={StyleSheet.absoluteFill} iconSize={48} contentFit="cover" />
+        ),
+        eyebrow: 'COLECCIÓN',
+        title: c.name.toUpperCase(),
+        text: `Descubre nuestras ${c.name.toLowerCase()}.`,
+        cta: 'Explorar',
+        onPress: () => onSelectCategory(c.slug),
+      };
+    }),
+  ];
+
+  // Rango de desplazamiento en el que el anuncio i está centrado
+  const range = (i: number) => [(i - 1) * width, i * width, (i + 1) * width];
+
+  // Avance automático: se detiene mientras el usuario arrastra el carrusel
+  useEffect(() => {
+    if (slides.length < 2) return undefined;
+    const timer = setInterval(() => {
+      if (paused.current) return;
+      index.current = (index.current + 1) % slides.length;
+      scrollRef.current?.scrollTo({ x: index.current * width, animated: true });
+    }, AUTOPLAY_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slides.length, width]);
+
+  return (
+    <View style={styles.carousel}>
+      <Animated.ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
+        onScrollBeginDrag={() => {
+          paused.current = true;
+        }}
+        onMomentumScrollEnd={(e) => {
+          index.current = Math.round(e.nativeEvent.contentOffset.x / width);
+          paused.current = false;
+        }}
+      >
+        {slides.map((s, i) => {
+          const scale = scrollX.interpolate({ inputRange: range(i), outputRange: [0.86, 1, 0.86], extrapolate: 'clamp' });
+          return (
+            <View key={s.id} style={[styles.slide, { width }]}>
+              <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale }] }]}>{s.media}</Animated.View>
+              <LinearGradient
+                colors={['rgba(26, 43, 76, 0)', 'rgba(26, 43, 76, 0.55)', colors.bg]}
+                locations={[0, 0.55, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.heroCopy}>
+                <Text style={styles.adEyebrow}>{s.eyebrow}</Text>
+                <Text style={styles.heroTitle}>{s.title}</Text>
+                <Text style={styles.heroText}>{s.text}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={s.cta}
+                  onPress={s.onPress}
+                  style={({ pressed }) => [styles.heroButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.heroButtonText}>{s.cta}</Text>
+                </Pressable>
+              </View>
+            </View>
+          );
+        })}
+      </Animated.ScrollView>
+
+      {/* Puntos abajo: el activo se ilumina según el desplazamiento */}
+      <View style={styles.dots} pointerEvents="none">
+        {slides.map((s, i) => {
+          const opacity = scrollX.interpolate({ inputRange: range(i), outputRange: [0.35, 1, 0.35], extrapolate: 'clamp' });
+          return <Animated.View key={s.id} style={[styles.dot, { opacity }]} />;
+        })}
       </View>
     </View>
   );
@@ -412,6 +692,11 @@ function BenefitsMarquee() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  carousel: { height: 380, marginHorizontal: -spacing.lg, overflow: 'hidden', backgroundColor: colors.bg },
+  slide: { height: 380, overflow: 'hidden', backgroundColor: colors.bg },
+  adEyebrow: { color: colors.accent, fontFamily: fonts.bodyBold, fontSize: 11, letterSpacing: 2 },
+  dots: { position: 'absolute', bottom: spacing.sm, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 5 },
+  dot: { width: 18, height: 3, borderRadius: 2, backgroundColor: colors.accent },
   safe: { flex: 1 },
   headerBlock: { flexShrink: 1, flexGrow: 0 },
   pressed: { transform: [{ scale: 0.97 }] },
@@ -673,14 +958,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(203, 211, 224, 0.55)',
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderColor: 'rgba(26, 43, 76, 0.22)',
+    backgroundColor: '#FFFFFF',
   },
   panelChipActive: {
     borderColor: 'rgba(203, 211, 224, 0.75)',
     backgroundColor: colors.accentButton,
   },
-  panelChipText: { color: 'rgba(228, 234, 244, 0.92)', fontSize: 11.5, fontWeight: '500' },
+  panelChipText: { color: '#1A2B4C', fontSize: 11.5, fontWeight: '500' },
   panelChipTextActive: { color: '#FFFFFF', fontWeight: '700' },
   panelHint: { color: 'rgba(214, 222, 234, 0.55)', fontSize: 10.5, textAlign: 'center' },
   sizeChip: {
@@ -714,6 +999,52 @@ const styles = StyleSheet.create({
   },
   clearSearchBtnText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
   gridFlex: { flex: 1 },
-  grid: { paddingTop: 54, paddingBottom: tabBarSpacing + spacing.xxl, paddingHorizontal: spacing.lg },
+  grid: { paddingTop: 0, paddingBottom: tabBarSpacing + spacing.xxl, paddingHorizontal: spacing.lg },
   gridRow: { gap: 12, marginBottom: spacing.lg, paddingHorizontal: 0 },
+  pairRow: { flexDirection: 'row', gap: 12, marginBottom: spacing.lg },
+  gridSpacer: { flex: 1 },
+  subHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginTop: spacing.lg,
+    marginBottom: spacing.md,
+    paddingBottom: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.glassBorder,
+  },
+  subHeadTitle: { color: colors.textPrimary, fontFamily: fonts.display, fontSize: 15, letterSpacing: 1.5 },
+  carouselWrap: { marginTop: spacing.xl, gap: spacing.md },
+  carouselRow: { paddingHorizontal: spacing.lg, gap: BANNER_GAP },
+  banner: {
+    width: BANNER_W,
+    height: 260,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.bgCard,
+  },
+  bannerActive: {},
+  bannerCopy: { flex: 1, justifyContent: 'flex-end', padding: spacing.lg, gap: 4 },
+  bannerKicker: {
+    color: colors.accent,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+  },
+  bannerTitle: { color: colors.textPrimary, fontFamily: fonts.display, fontSize: 22, letterSpacing: 1 },
+  bannerText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12.5 },
+  bannerButton: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
+    height: 34,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    backgroundColor: colors.accentButton,
+  },
+  bannerButtonText: { color: colors.textOnAccent, fontFamily: fonts.bodyBold, fontSize: 13 },
+  bannerDots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
+  bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.28)' },
+  bannerDotActive: { width: 20, backgroundColor: colors.accent },
 });

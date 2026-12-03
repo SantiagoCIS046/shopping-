@@ -1,18 +1,18 @@
 /**
- * Paleta azul/gris de la app: ambiente oscuro con acentos azules
- * y textos grisáceos. El estilo glass se mantiene en los componentes.
+ * Paleta cálida de la app: fondo café/arena oscuro y suave,
+ * acentos camel y cognac, y textos crema. El estilo glass se mantiene.
  */
 export const colors = {
-  bg: '#050A16', // azul marino: fondo principal
-  bgSoft: 'rgba(14, 22, 40, 0.75)', // superficies (#0E1628)
-  accent: '#9ECEFF', // azul claro: precios, estrellas, detalles
-  accentStrong: '#2F6BEB', // botón principal
+  bg: '#1A2B4C', // azul marino aclarado: fondo principal (original #050A16)
+  bgSoft: 'rgba(36, 59, 98, 0.75)', // superficies
+  accent: '#9ECEFF', // azul claro original: precios, estrellas, detalles
+  accentStrong: '#2F6BEB', // azul original: botón principal
   info: '#6D9DF3', // información
   text: '#E8ECF4', // texto principal
-  textDim: '#9296A0', // texto secundario (~62 %)
-  textFaint: 'rgba(146, 150, 160, 0.75)',
-  border: 'rgba(232, 236, 244, 0.12)',
-  inputBg: 'rgba(255, 255, 255, 0.06)',
+  textDim: '#C3C9D6', // texto secundario (contraste AA sobre el fondo azul)
+  textFaint: 'rgba(195, 201, 214, 0.85)', // etiquetas y textos de apoyo
+  border: 'rgba(232, 236, 244, 0.14)',
+  inputBg: 'rgba(255, 255, 255, 0.07)',
   danger: '#E2766B',
 } as const;
 

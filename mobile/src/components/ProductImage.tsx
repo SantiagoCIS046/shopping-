@@ -7,7 +7,7 @@ import { categoryIcon, categoryLabel, Product, PRODUCT_LOCAL_IMAGES } from '../d
 import { API_URL } from '../config';
 
 // Degradados azul/gris por categoría (misma paleta de la app, tono claro)
-const GRADIENTS: Record<string, [string, string]> = {
+export const GRADIENTS: Record<string, [string, string]> = {
   camisetas: ['#24365C', '#16254A'],
   polos: ['#2A3C66', '#1C2E52'],
   oversize: ['#264270', '#18294E'],
@@ -21,7 +21,7 @@ const GRADIENTS: Record<string, [string, string]> = {
   relojes: ['#3C496F', '#232F4F'],
   lociones: ['#2D4472', '#172850'],
 };
-const FALLBACK: [string, string] = ['#2A3C66', '#1C2E52'];
+export const FALLBACK: [string, string] = ['#2A3C66', '#1C2E52'];
 
 /**
  * Imagen de un producto:

@@ -7,8 +7,12 @@
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "scheme": "tiendaropa",
+    "icon": "./assets/icon.png",
     "splash": {
       "backgroundColor": "#050A16"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "ios": {
       "supportsTablet": false,
@@ -20,6 +24,7 @@
     "android": {
       "package": "com.tuempresa.tiendaropa",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#050A16"
       },
       "permissions": [

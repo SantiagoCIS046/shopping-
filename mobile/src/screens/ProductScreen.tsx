@@ -92,7 +92,7 @@ export function ProductScreen({ product, onBack, onOpenCart }: Props) {
           {/* Muestra directamente la fotografía del producto en alta definición */}
           {!showTryOn ? (
             <View style={styles.imageShowcase}>
-              <ProductImage product={current} style={styles.showcaseImage} contentFit="contain" iconSize={54} />
+              <ProductImage product={current} style={styles.showcaseImage} contentFit="cover" iconSize={54} />
             </View>
           ) : (
             <OutfitTryOn key={current.id} initial={current} />

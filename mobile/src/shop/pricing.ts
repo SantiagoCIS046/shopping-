@@ -20,6 +20,9 @@ export const COUNTRY_TAXES: Record<string, CountryTax> = {
 
 export const FREE_SHIPPING_FROM = 300000; // envío gratis desde este subtotal
 
+/** Recargo por pago contra entrega (COP). Debe coincidir con COD_SURCHARGE en backend/src/orders.ts. */
+export const COD_SURCHARGE = 5000;
+
 /**
  * Envío por tramos según el subtotal (sin impuestos).
  * Debe coincidir con shippingFor() en backend/src/orders.ts.

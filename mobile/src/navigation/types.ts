@@ -14,6 +14,7 @@ export type RootStackParamList = {
   ForgotPassword: undefined;
   ResetPassword: { token?: string } | undefined;
   Product: { product: Product };
-  Checkout: undefined;
+  Checkout: { couponCode?: string } | undefined;
   Legal: undefined;
+  Orders: undefined;
 };
