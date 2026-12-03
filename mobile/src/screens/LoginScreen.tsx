@@ -80,12 +80,12 @@ export function LoginScreen() {
 
     setBusy(true);
     try {
-      if (mode === 'login') {
-        await signIn(email.trim(), password);
-      } else {
-        await signUp(name.trim(), email.trim(), password);
-      }
-      navigation.replace('Main');
+      // Admin → su panel; cliente → la tienda
+      const signedIn =
+        mode === 'login'
+          ? await signIn(email.trim(), password)
+          : await signUp(name.trim(), email.trim(), password);
+      navigation.replace(signedIn.isAdmin ? 'Admin' : 'Main');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Algo salió mal, intenta de nuevo');
     } finally {

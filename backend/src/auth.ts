@@ -51,6 +51,8 @@ function publicUser(user: ProfileUser) {
     docType: user.docType ?? null,
     docNumber: user.docNumber ?? null,
     address: savedAddress(user.addresses),
+    // Login y registro también indican el rol, para que la app sepa a dónde llevar al usuario
+    isAdmin: isAdminEmail(user.email),
   };
 }
 

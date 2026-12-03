@@ -16,4 +16,5 @@ export type RootStackParamList = {
   Product: { product: Product };
   Checkout: undefined;
   Legal: undefined;
+  Admin: undefined;
 };

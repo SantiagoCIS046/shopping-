@@ -16,8 +16,8 @@ type AuthContextValue = {
   user: AuthUser | null;
   /** true mientras revisa si hay sesión guardada al abrir la app */
   restoring: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<AuthUser>;
+  signUp: (name: string, email: string, password: string) => Promise<AuthUser>;
   signOut: () => Promise<void>;
 };
 
@@ -52,6 +52,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  /**
+   * Trae el usuario completo desde /auth/me, que siempre indica si es admin.
+   * Si el servidor no responde, usa el usuario del login.
+   */
+  const loadCurrentUser = useCallback(async (fallback: AuthUser): Promise<AuthUser> => {
+    try {
+      const me = await api<{ user: AuthUser }>('/auth/me');
+      setUser(me.user);
+      return me.user;
+    } catch {
+      return fallback;
+    }
+  }, []);
+
   const persist = useCallback(async (data: AuthResponse) => {
     await setAuthTokens({ token: data.token, refreshToken: data.refreshToken });
     setUser(data.user);
@@ -65,6 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         skipAuth: true,
       });
       await persist(data);
+      return loadCurrentUser(data.user);
     },
     [persist],
   );
@@ -77,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         skipAuth: true,
       });
       await persist(data);
+      return loadCurrentUser(data.user);
     },
     [persist],
   );

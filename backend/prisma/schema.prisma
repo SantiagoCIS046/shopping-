@@ -66,6 +66,7 @@ model Order {
   invoiceNumber     String? // número de factura electrónica (Factus/DIAN)
   invoiceStatus     String? // pending | issued | error
   invoiceError      String?
+  estimatedDeliveryAt DateTime? // fecha estimada de entrega, visible para el cliente
   carrier           String? // transportadora (Servientrega, Coordinadora…)
   trackingNumber    String? // número de guía
   customerEmail     String?

@@ -8,6 +8,7 @@ import ordersRouter from './orders';
 import webhooksRouter from './webhooks';
 import paymentsRouter from './payments';
 import adminRouter from './admin';
+import adminManageRouter from './adminManage';
 import catalogRouter from './catalog';
 import vistaRouter from './vista';
 import vistaGenerateRouter from './vistaGenerate';
@@ -46,7 +47,11 @@ app.use('/webhooks', webhooksRouter);
 app.use('/payments', paymentsRouter);
 
 // Panel administrativo (solo correos en ADMIN_EMAILS)
+app.use('/admin', adminManageRouter);
 app.use('/admin', adminRouter);
+
+// Web móvil del admin (página estática que consume /admin)
+app.use('/admin-panel', express.static(path.join(__dirname, '..', 'admin-panel')));
 
 // Catálogo dinámico (categorías, filtros y orden)
 app.use('/catalog', catalogRouter);

@@ -33,7 +33,8 @@ npm install
 npx expo start
 ```
 
-**Usuario de pruebas (admin):** `test@shopping.app` / `nuevaClave456`
+**Usuario de pruebas (cliente):** `test@shopping.app` / `nuevaClave456`
+**Administrador (local):** `admin@gmail.com` / `123456`, el único correo en `ADMIN_EMAILS`. Entra directo al panel admin.
 
 ## Variables de entorno (`backend/.env`)
 

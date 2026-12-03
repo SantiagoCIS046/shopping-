@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 /**
  * Semilla del catálogo: crea los productos y una variante por talla
@@ -345,6 +346,17 @@ async function main() {
       });
     }
   }
+
+  // Cuenta admin de PRUEBAS LOCALES (clave de desarrollo). Cambiar antes de publicar.
+  await prisma.user.upsert({
+    where: { email: 'admin@gmail.com' },
+    update: {},
+    create: {
+      name: 'Administrador',
+      email: 'admin@gmail.com',
+      passwordHash: await bcrypt.hash('123456', 12),
+    },
+  });
 
   const variants = await prisma.productVariant.count();
   console.log(`Listo: ${CATALOG.length} productos, ${variants} variantes con stock.`);

@@ -9,6 +9,7 @@ import { MainTabs } from './MainTabs';
 import { ProductScreen } from '../screens/ProductScreen';
 import { CheckoutScreen } from '../screens/CheckoutScreen';
 import { LegalScreen } from '../screens/LegalScreen';
+import { AdminScreen } from '../screens/AdminScreen';
 import { colors } from '../theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -54,6 +55,9 @@ export function RootNavigator() {
       <Stack.Screen name="Legal">
         {({ navigation }) => <LegalScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
+
+      {/* Panel admin (solo cuentas en ADMIN_EMAILS; el backend valida el acceso) */}
+      <Stack.Screen name="Admin" component={AdminScreen} />
     </Stack.Navigator>
   );
 }

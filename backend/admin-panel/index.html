@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>Shopping · Admin</title>
+<style>
+  :root {
+    --bg: #050A16; --surface: #0E1628; --text: #E8ECF4; --muted: #9296A0;
+    --line: rgba(232,236,244,0.12); --accent: #9ECEFF; --primary: #2F6BEB;
+    --info: #6D9DF3; --danger: #F08A8A; --ok: #7FE0A8; --warn: #F6C77A;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif; font-size: 15px; }
+  h1, h2, h3 { font-family: "Playfair Display", Georgia, serif; font-weight: 600; margin: 0; }
+  .brand { letter-spacing: 2px; text-transform: uppercase; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; border-radius: 12px; min-height: 44px; padding: 0 16px;
+    background: var(--primary); color: #fff; font-weight: 600; }
+  button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  button.small { min-height: 34px; padding: 0 12px; font-size: 13px; }
+  button:disabled { opacity: .5; }
+  input, select, textarea { width: 100%; min-height: 44px; border-radius: 12px; padding: 10px 12px;
+    background: var(--surface); border: 1px solid var(--line); outline: none; }
+  textarea { min-height: 80px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; letter-spacing: .5px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .price { color: var(--accent); font-weight: 700; }
+  .badge { font-size: 11px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); text-transform: uppercase; letter-spacing: .5px; }
+  .badge.pagado { color: var(--warn); } .badge.enviado { color: var(--info); }
+  .badge.entregado { color: var(--ok); } .badge.cancelado, .badge.pendiente_pago { color: var(--danger); }
+  .error { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .ok { color: var(--ok); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stat b { display: block; font-size: 18px; color: var(--accent); margin-top: 4px; }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; margin-top: 10px; }
+  .bars div { flex: 1; background: var(--primary); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .thumb { width: 64px; height: 64px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
+  .variant { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; align-items: end; margin-top: 8px; }
+  .variant label { margin: 0 0 4px; font-size: 11px; }
+  .variant input { min-height: 38px; padding: 6px 8px; }
+  .tabs { position: sticky; top: 0; z-index: 5; display: flex; overflow-x: auto; background: var(--bg);
+    border-bottom: 1px solid var(--line); }
+  .tabs button { flex: none; background: transparent; border-radius: 0; min-height: 48px; color: var(--muted);
+    border-bottom: 2px solid transparent; }
+  .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+  .wrap { padding: 16px; padding-bottom: 40px; max-width: 720px; margin: 0 auto; }
+  .hidden { display: none !important; }
+  .toggle { min-width: 84px; }
+  .addr { font-size: 13px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="login" class="wrap" style="padding-top: 48px;">
+  <div class="brand" style="text-align:center; font-size: 22px;">Shopping</div>
+  <p class="muted" style="text-align:center;">Panel del administrador</p>
+  <div class="card">
+    <form id="loginForm">
+      <label for="email">CORREO</label>
+      <input id="email" type="email" autocomplete="username" required />
+      <label for="password">CONTRASEÑA</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <div class="row" style="margin-top:16px;">
+        <button type="submit" style="flex:1;">Entrar</button>
+      </div>
+      <div id="loginError" class="error"></div>
+    </form>
+  </div>
+</section>
+
+<!-- APP -->
+<section id="app" class="hidden">
+  <header class="tabs" id="tabs">
+    <button data-tab="summary" class="active">Resumen</button>
+    <button data-tab="orders">Pedidos</button>
+    <button data-tab="products">Productos</button>
+    <button data-tab="categories">Categorías</button>
+    <button data-tab="users">Usuarios</button>
+  </header>
+
+  <main class="wrap">
+    <div class="row between" style="margin-bottom:8px;">
+      <span class="muted" id="whoami"></span>
+      <button class="ghost small" id="logout">Salir</button>
+    </div>
+
+    <!-- Resumen -->
+    <div id="tab-summary"></div>
+
+    <!-- Pedidos -->
+    <div id="tab-orders" class="hidden">
+      <div class="row" style="margin-bottom:12px;">
+        <select id="orderFilter" style="flex:1;">
+          <option value="">Todos los pedidos</option>
+          <option value="pagado">Pagados (por enviar)</option>
+          <option value="enviado">En camino</option>
+          <option value="entregado">Entregados</option>
+          <option value="cancelado">Cancelados</option>
+        </select>
+      </div>
+      <div id="ordersList"></div>
+    </div>
+
+    <!-- Productos -->
+    <div id="tab-products" class="hidden">
+      <details class="card">
+        <summary style="cursor:pointer; font-weight:600;">+ Nuevo producto</summary>
+        <form id="newProductForm" style="margin-top:8px;">
+          <label for="np-name">NOMBRE</label>
+          <input id="np-name" required />
+          <label for="np-category">CATEGORÍA</label>
+          <select id="np-category"></select>
+          <label for="np-audience">PÚBLICO</label>
+          <select id="np-audience">
+            <option value="unisex">Unisex</option><option value="mujer">Mujer</option>
+            <option value="hombre">Hombre</option><option value="ninos">Niños</option>
+          </select>
+          <label for="np-discount">PRECIO DE OFERTA (opcional)</label>
+          <input id="np-discount" type="number" min="0" inputmode="numeric" />
+          <label for="np-image">FOTO (JPG o PNG, se ajusta sola)</label>
+          <input id="np-image" type="file" accept="image/*" />
+          <label>TALLAS, PRECIO Y STOCK</label>
+          <div id="np-variants"></div>
+          <button type="button" class="ghost small" id="np-addVariant" style="margin-top:8px;">+ Agregar talla</button>
+          <div class="row" style="margin-top:14px;">
+            <button type="submit" style="flex:1;">Guardar producto</button>
+          </div>
+          <div id="npMsg" class="error"></div>
+        </form>
+      </details>
+      <div class="row" style="margin-bottom:12px;">
+        <select id="productCategoryFilter" style="flex:1;"></select>
+      </div>
+      <div id="productsList"></div>
+    </div>
+
+    <!-- Categorías -->
+    <div id="tab-categories" class="hidden">
+      <details class="card">
+        <summary style="cursor:pointer; font-weight:600;">+ Nueva categoría</summary>
+        <form id="newCategoryForm" style="margin-top:8px;">
+          <label for="nc-name">NOMBRE</label>
+          <input id="nc-name" required />
+          <label for="nc-type">TIPO</label>
+          <select id="nc-type">
+            <option value="prenda">Prenda (Camisetas, Jeans…)</option>
+            <option value="coleccion">Colección (Básicos, Streetwear…)</option>
+          </select>
+          <div class="row" style="margin-top:14px;">
+            <button type="submit" style="flex:1;">Crear categoría</button>
+          </div>
+          <div id="ncMsg" class="error"></div>
+        </form>
+      </details>
+      <div id="categoriesList"></div>
+    </div>
+
+    <!-- Usuarios -->
+    <div id="tab-users" class="hidden">
+      <div id="usersList"></div>
+    </div>
+  </main>
+</section>
+
+<script>
+const API = '';
+const COP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
+const STATUS_LABEL = { pendiente_pago: 'Pendiente de pago', pagado: 'Pagado', enviado: 'En camino', entregado: 'Entregado', cancelado: 'Cancelado' };
+const state = { categories: [] };
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+}
+function toLocalInput(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
+async function api(path, options = {}) {
+  const token = localStorage.getItem('adminToken');
+  const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) };
+  const res = await fetch(API + path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) { logout(); throw new Error('Tu sesión venció. Entra de nuevo.'); }
+  if (!res.ok) throw new Error(data.error || 'No se pudo completar la acción');
+  return data;
+}
+
+/* ---------- Sesión ---------- */
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('loginError');
+  msg.textContent = '';
+  try {
+    const login = await fetch(API + '/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value }),
+    });
+    const loginData = await login.json();
+    if (!login.ok) throw new Error(loginData.error || 'No se pudo iniciar sesión');
+    localStorage.setItem('adminToken', loginData.token);
+    const me = await api('/auth/me');
+    if (!me.user.isAdmin) { localStorage.removeItem('adminToken'); throw new Error('Esta cuenta no tiene acceso de administrador'); }
+    document.getElementById('whoami').textContent = me.user.email;
+    showApp();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+});
+
+function logout() {
+  localStorage.removeItem('adminToken');
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('login').classList.remove('hidden');
+}
+document.getElementById('logout').addEventListener('click', logout);
+
+async function showApp() {
+  document.getElementById('login').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  await loadCategories();
+  switchTab('summary');
+}
+
+/* ---------- Pestañas ---------- */
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-tab]');
+  if (btn) switchTab(btn.dataset.tab);
+});
+function switchTab(name) {
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  ['summary', 'orders', 'products', 'categories', 'users'].forEach((t) => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+  });
+  const loaders = { summary: loadSummary, orders: loadOrders, products: loadProducts, categories: loadCategoriesTab, users: loadUsers };
+  loaders[name]().catch((err) => alert(err.message));
+}
+
+/* ---------- Resumen ---------- */
+async function loadSummary() {
+  const s = await api('/admin/summary');
+  const days = Object.keys(s.salesByDay).sort();
+  const last = []; // últimos 14 días, incluso los que no tienen ventas
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    last.push({ day: d, total: s.salesByDay[d] ?? 0 });
+  }
+  const max = Math.max(1, ...last.map((d) => d.total));
+  const statusHtml = Object.entries(s.ordersByStatus).map(([k, v]) =>
+    `<span class="badge ${esc(k)}">${esc(STATUS_LABEL[k] || k)}: ${v}</span>`).join(' ') || '<span class="muted">Sin pedidos en 30 días</span>';
+  document.getElementById('tab-summary').innerHTML = `
+    <div class="stats">
+      <div class="stat">Ventas 30 días<b>${COP.format(s.salesTotal)}</b></div>
+      <div class="stat">Ventas hoy<b>${COP.format(s.salesToday)}</b></div>
+      <div class="stat">Unidades en stock<b>${s.unitsInStock}</b></div>
+      <div class="stat">Días con venta<b>${days.length}</b></div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h3 style="font-size:16px;">Ventas últimos 14 días</h3>
+      <div class="bars">${last.map((d) => `<div title="${esc(d.day)}: ${COP.format(d.total)}" style="height:${Math.round((d.total / max) * 100)}%"></div>`).join('')}</div>
+    </div>
+    <div class="card"><h3 style="font-size:16px;">Pedidos por estado (30 días)</h3><div class="row" style="margin-top:8px;">${statusHtml}</div></div>`;
+}
+
+/* ---------- Pedidos ---------- */
+document.getElementById('orderFilter').addEventListener('change', () => loadOrders().catch((err) => alert(err.message)));
+
+async function loadOrders() {
+  const status = document.getElementById('orderFilter').value;
+  const data = await api('/admin/orders' + (status ? '?status=' + encodeURIComponent(status) : ''));
+  const list = document.getElementById('ordersList');
+  if (!data.orders.length) { list.innerHTML = '<p class="muted">No hay pedidos en este estado.</p>'; return; }
+  list.innerHTML = data.orders.map((o) => {
+    const address = o.shippingAddress && typeof o.shippingAddress === 'object'
+      ? Object.values(o.shippingAddress).filter(Boolean).map(esc).join(', ') : 'Sin dirección';
+    const items = o.items.map((i) => `${esc(i.name || i.productId)} · Talla ${esc(i.size)} × ${i.quantity}`).join('<br/>');
+    const canShip = o.status === 'pagado';
+    const canDeliver = o.status === 'enviado';
+    return `
+    <div class="card" data-order="${esc(o.orderNumber)}">
+      <div class="row between">
+        <strong>#${esc(o.orderNumber)}</strong>
+        <span class="badge ${esc(o.status)}">${esc(STATUS_LABEL[o.status] || o.status)}</span>
+      </div>
+      <div class="price" style="margin-top:6px;">${COP.format(o.total)}</div>
+      <div class="addr">${esc(o.customerEmail || '')} ${o.phone ? '· ' + esc(o.phone) : ''}<br/>📍 ${address}</div>
+      <div class="addr">${items}</div>
+      <div class="addr">Creado: ${fmtDate(o.createdAt)}${o.carrier ? ' · ' + esc(o.carrier) + ' guía ' + esc(o.trackingNumber) : ''}</div>
+      <div class="addr">Entrega estimada: ${o.estimatedDeliveryAt ? fmtDate(o.estimatedDeliveryAt) : 'Sin fecha'}</div>
+      <div class="row" style="margin-top:10px;">
+        ${canShip ? '<button class="small" data-action="ship">Marcar en camino</button>' : ''}
+        ${canDeliver ? '<button class="small" data-action="deliver">Marcar entregado</button>' : ''}
+        ${o.status !== 'cancelado' ? '<button class="ghost small" data-action="eta">Fecha estimada</button>' : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('ordersList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  const number = btn.closest('[data-order]').dataset.order;
+  try {
+    if (btn.dataset.action === 'ship') {
+      const carrier = prompt('Transportadora (ej. Servientrega, Coordinadora):');
+      if (!carrier) return;
+      const trackingNumber = prompt('Número de guía:');
+      if (!trackingNumber) return;
+      await api(`/admin/orders/${encodeURIComponent(number)}/ship`, { method: 'PATCH', body: JSON.stringify({ carrier, trackingNumber }) });
+    }
+    if (btn.dataset.action === 'deliver') {
+      if (!confirm('¿Confirmas que el pedido ya fue entregado?')) return;
+      await api(`/admin/orders/${encodeURIComponent(number)}/deliver`, { method: 'PATCH' });
+    }
+    if (btn.dataset.action === 'eta') {
+      const input = prompt('Fecha estimada de entrega (AAAA-MM-DD HH:MM). Déjalo vacío para quitarla:', '');
+      if (input === null) return;
+      const iso = input.trim() ? new Date(input.trim().replace(' ', 'T')).toISOString() : null;
+      if (input.trim() && Number.isNaN(Date.parse(iso))) throw new Error('Fecha no válida');
+      await api(`/admin/orders/${encodeURIComponent(number)}/eta`, { method: 'PATCH', body: JSON.stringify({ estimatedDeliveryAt: iso }) });
+    }
+    await loadOrders();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+/* ---------- Categorías ---------- */
+async function loadCategories() {
+  const data = await api('/admin/categories');
+  state.categories = data.categories;
+  const options = state.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  document.getElementById('np-category').innerHTML = '<option value="">Sin categoría</option>' + options;
+  document.getElementById('productCategoryFilter').innerHTML = '<option value="">Todas las categorías</option>' + options;
+}
+
+async function loadCategoriesTab() {
+  await loadCategories();
+  document.getElementById('categoriesList').innerHTML = state.categories.map((c) => `
+    <div class="card" data-cat="${c.id}">
+      <div class="row between">
+        <div><strong>${esc(c.name)}</strong><div class="muted">${esc(c.type)} · ${c._count.products} productos</div></div>
+        <button class="small toggle ${c.isActive ? '' : 'ghost'}" data-action="toggle">${c.isActive ? 'Activa' : 'Inactiva'}</button>
+      </div>
+    </div>`).join('') || '<p class="muted">Aún no hay categorías.</p>';
+}
+
+document.getElementById('categoriesList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-action="toggle"]');
+  if (!btn) return;
+  const cat = state.categories.find((c) => c.id === Number(btn.closest('[data-cat]').dataset.cat));
+  try {
+    await api(`/admin/categories/${cat.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !cat.isActive }) });
+    await loadCategoriesTab();
+  } catch (err) { alert(err.message); }
+});
+
+document.getElementById('newCategoryForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('ncMsg');
+  msg.textContent = '';
+  try {
+    await api('/admin/categories', { method: 'POST', body: JSON.stringify({
+      name: document.getElementById('nc-name').value,
+      type: document.getElementById('nc-type').value,
+    }) });
+    e.target.reset();
+    document.getElementById('ncMsg').className = 'ok';
+    msg.textContent = 'Categoría creada';
+    await loadCategoriesTab();
+  } catch (err) {
+    document.getElementById('ncMsg').className = 'error';
+    msg.textContent = err.message;
+  }
+});
+
+/* ---------- Productos ---------- */
+/** Reduce la foto antes de subirla (máx. 1200 px, JPEG) para que quepa en el límite. */
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function variantRow(v = {}) {
+  return `<div class="variant">
+    <div><label>Talla</label><input data-f="size" value="${esc(v.size || '')}" /></div>
+    <div><label>Precio</label><input data-f="price" type="number" min="1" inputmode="numeric" value="${esc(v.price || '')}" /></div>
+    <div><label>Stock</label><input data-f="stock" type="number" min="0" inputmode="numeric" value="${esc(v.stock ?? 0)}" /></div>
+    <button type="button" class="ghost small" data-action="rm">✕</button>
+  </div>`;
+}
+document.getElementById('np-variants').innerHTML = variantRow();
+document.getElementById('np-addVariant').addEventListener('click', () => {
+  document.getElementById('np-variants').insertAdjacentHTML('beforeend', variantRow());
+});
+document.getElementById('np-variants').addEventListener('click', (e) => {
+  if (e.target.matches('button[data-action="rm"]')) e.target.closest('.variant').remove();
+});
+
+document.getElementById('newProductForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('npMsg');
+  msg.className = 'error'; msg.textContent = '';
+  try {
+    const variants = [...document.querySelectorAll('#np-variants .variant')].map((row) => ({
+      size: row.querySelector('[data-f="size"]').value,
+      price: row.querySelector('[data-f="price"]').value,
+      stock: row.querySelector('[data-f="stock"]').value,
+    }));
+    const image = await readImage(document.getElementById('np-image').files[0]);
+    const discount = document.getElementById('np-discount').value;
+    const categoryId = document.getElementById('np-category').value;
+    await api('/admin/products', { method: 'POST', body: JSON.stringify({
+      name: document.getElementById('np-name').value,
+      categoryId: categoryId ? Number(categoryId) : null,
+      audience: document.getElementById('np-audience').value,
+      discountPrice: discount ? Number(discount) : null,
+      image,
+      variants,
+    }) });
+    e.target.reset();
+    document.getElementById('np-variants').innerHTML = variantRow();
+    msg.className = 'ok'; msg.textContent = 'Producto guardado';
+    await loadProducts();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+});
+
+document.getElementById('productCategoryFilter').addEventListener('change', () => loadProducts().catch((err) => alert(err.message)));
+
+async function loadProducts() {
+  const cat = document.getElementById('productCategoryFilter').value;
+  const data = await api('/admin/products');
+  const products = data.products.filter((p) => !cat || String(p.categoryId) === cat);
+  document.getElementById('productsList').innerHTML = products.map((p) => `
+    <div class="card" data-product="${esc(p.id)}">
+      <div class="row" style="align-items:flex-start; flex-wrap:nowrap;">
+        ${p.image ? `<img class="thumb" src="${esc(p.image)}" alt="" />` : '<div class="thumb"></div>'}
+        <div style="flex:1; min-width:0;">
+          <strong>${esc(p.name)}</strong>
+          <div class="muted">${esc(p.categoryRef?.name || 'Sin categoría')} · ${esc(p.audience)}${p.discountPrice ? ' · Oferta ' + COP.format(p.discountPrice) : ''}</div>
+        </div>
+      </div>
+      ${p.variants.map((v) => `
+        <div class="variant" data-variant="${esc(v.id)}">
+          <div><label>Talla</label><div>${esc(v.size)}${v.color && v.color !== 'Única' ? ' · ' + esc(v.color) : ''}</div></div>
+          <div><label>Precio</label><input data-f="price" type="number" min="1" inputmode="numeric" value="${v.price}" /></div>
+          <div><label>Stock</label><input data-f="stock" type="number" min="0" inputmode="numeric" value="${v.stock}" /></div>
+          <button type="button" class="small" data-action="save-variant">Guardar</button>
+        </div>`).join('')}
+      <div class="row" style="margin-top:10px;">
+        <label class="ghost small" style="margin:0; display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:12px; padding:0 12px; min-height:34px; cursor:pointer;">
+          Cambiar foto<input type="file" accept="image/*" data-action="photo" style="display:none;" />
+        </label>
+        <button type="button" class="ghost small" data-action="add-variant">+ Talla</button>
+      </div>
+    </div>`).join('') || '<p class="muted">No hay productos en esta categoría.</p>';
+}
+
+document.getElementById('productsList').addEventListener('click', async (e) => {
+  const card = e.target.closest('[data-product]');
+  if (!card) return;
+  const productId = card.dataset.product;
+  try {
+    if (e.target.matches('button[data-action="save-variant"]')) {
+      const row = e.target.closest('[data-variant]');
+      await api(`/admin/variants/${row.dataset.variant}`, { method: 'PATCH', body: JSON.stringify({
+        price: row.querySelector('[data-f="price"]').value,
+        stock: row.querySelector('[data-f="stock"]').value,
+      }) });
+      e.target.textContent = 'Listo';
+      setTimeout(() => { e.target.textContent = 'Guardar'; }, 1200);
+    }
+    if (e.target.matches('button[data-action="add-variant"]')) {
+      const size = prompt('Talla (ej. M, 32, Única):');
+      if (!size) return;
+      const price = prompt('Precio en pesos (sin puntos):');
+      if (!price) return;
+      const stock = prompt('Stock inicial:', '0');
+      if (stock === null) return;
+      await api(`/admin/products/${productId}/variants`, { method: 'POST', body: JSON.stringify({ size, price, stock }) });
+      await loadProducts();
+    }
+  } catch (err) { alert(err.message); }
+});
+
+document.getElementById('productsList').addEventListener('change', async (e) => {
+  if (!e.target.matches('input[data-action="photo"]')) return;
+  const productId = e.target.closest('[data-product]').dataset.product;
+  try {
+    const image = await readImage(e.target.files[0]);
+    await api(`/admin/products/${productId}`, { method: 'PATCH', body: JSON.stringify({ image }) });
+    await loadProducts();
+  } catch (err) { alert(err.message); }
+});
+
+/* ---------- Usuarios ---------- */
+async function loadUsers() {
+  const data = await api('/admin/users');
+  document.getElementById('usersList').innerHTML = data.users.map((u) => `
+    <div class="card">
+      <div class="row between">
+        <strong>${esc(u.name)}</strong>
+        <span class="muted">${u._count.orders} pedidos</span>
+      </div>
+      <div class="addr">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>
+      <div class="addr">Registrado: ${fmtDate(u.createdAt)}</div>
+    </div>`).join('') || '<p class="muted">Aún no hay usuarios.</p>';
+}
+
+/* ---------- Arranque ---------- */
+if (localStorage.getItem('adminToken')) {
+  api('/auth/me').then((me) => {
+    if (!me.user.isAdmin) throw new Error('sin acceso');
+    document.getElementById('whoami').textContent = me.user.email;
+    showApp();
+  }).catch(() => logout());
+}
+</script>
+</body>
+</html>

@@ -9,7 +9,7 @@ const prisma = new PrismaClient();
 const router = Router();
 
 /** Middleware: exige sesión Y correo administrador (ADMIN_EMAILS). */
-async function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const userId = (req as Request & { userId?: string }).userId;
   const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
   if (!user || !isAdminEmail(user.email)) {
